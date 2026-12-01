@@ -87,6 +87,35 @@ function requireColumns(actual, required) {
   if (required.some(column => !actual.has(column))) throw new Error('unsupported_schema');
 }
 
+async function readProjectState(codexHome) {
+  const file = '.codex-global-state.sqlite';
+  const path = join(codexHome, file);
+  try {
+    await stat(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const legacy = '.codex-global-state.json';
+    const state = JSON.parse(await readFile(join(codexHome, legacy), 'utf8'));
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('unsupported_schema');
+    return { state, file: legacy };
+  }
+
+  const state = snapshot(path, db => {
+    requireColumns(columns(db, 'settings'), ['scope', 'key', 'value']);
+    const rows = db.prepare(`SELECT key, value FROM settings WHERE scope='global'
+      AND key IN ('local-projects', 'thread-project-assignments', 'projectless-thread-ids')`).all();
+    const state = {};
+    for (const { key, value } of rows) {
+      const entry = JSON.parse(value);
+      if (own(state, key) || !entry || typeof entry !== 'object'
+        || Array.isArray(entry) !== (key === 'projectless-thread-ids')) throw new Error('unsupported_schema');
+      state[key] = entry;
+    }
+    return state;
+  });
+  return { state, file };
+}
+
 function localRows(path) {
   return snapshot(path, db => {
     const available = columns(db, 'threads');
@@ -162,8 +191,9 @@ export async function collectRecentSources({ projects = [], now = new Date(), co
     absenceIsDeletion: false, cloudWorkComplete: false };
   let state, projectAliases = [];
   try {
-    state = JSON.parse(await readFile(join(codexHome, '.codex-global-state.json'), 'utf8'));
-    if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('unsupported_schema');
+    const current = await readProjectState(codexHome);
+    state = current.state;
+    coverage.localStateFile = current.file;
     coverage.localMembership = 'explicit assignments, explicit projectless state, and exact unambiguous current roots';
     projectAliases = resolveProjectAliases(state, projects);
     counts.localProjectAliases = projectAliases.length;
