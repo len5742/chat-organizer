@@ -616,7 +616,7 @@ export class CatalogStore {
       items: withRecentActivity(visible), categories: this.categories(), revision: Number(this.meta('revision')),
       savedAt: this.meta('savedAt'), lastImport: lastImport ? JSON.parse(lastImport) : null,
       undoDelete: undoDelete ? { token: undoDelete.token, label: undoDelete.label } : null,
-      connection: { serverVersion: '0.2.5', transport },
+      connection: { serverVersion: '0.2.6', transport },
     };
   }
 

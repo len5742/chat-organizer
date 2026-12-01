@@ -42,6 +42,80 @@ async function fixture(t, { state = {}, local = [], cache = [] } = {}) {
   return home;
 }
 
+function writeGlobalSettings(home, rows) {
+  const db = new DatabaseSync(join(home, '.codex-global-state.sqlite'));
+  try {
+    db.exec('CREATE TABLE settings(scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(scope,key)) WITHOUT ROWID');
+    const insert = db.prepare('INSERT INTO settings VALUES (?,?,?)');
+    for (const row of rows) insert.run(...row);
+  } finally { db.close(); }
+}
+
+test('SQLite project links and membership override a stale JSON file in one read-only collection', async t => {
+  const webId = 'g-p-' + '1'.repeat(32);
+  const otherWebId = 'g-p-' + '2'.repeat(32);
+  const localProjects = {
+    p1: { id: 'p1', chatGptBacking: { projectId: webId } },
+    p2: { id: 'p2', chatGptBacking: { projectId: otherWebId } },
+  };
+  const listing = [...projects, ...[webId, otherWebId].map(projectId => ({ projectId, projectKind: 'chatgpt' }))];
+  const home = await fixture(t, {
+    state: { 'local-projects': {}, 'thread-project-assignments': { out: { projectId: 'p1' } } },
+    local: [{ id: 'moved' }, { id: 'out' }],
+  });
+  writeGlobalSettings(home, [
+    ['global', 'local-projects', JSON.stringify(localProjects)],
+    ['global', 'thread-project-assignments', JSON.stringify({ moved: { projectId: 'p2' } })],
+    ['global', 'projectless-thread-ids', JSON.stringify(['out'])],
+    ['other', 'local-projects', 'invalid data from another scope'],
+    ['global', 'irrelevant', 'invalid data from an unrelated setting'],
+  ]);
+  const file = join(home, '.codex-global-state.sqlite');
+  const before = await readFile(file);
+  const result = await collectRecentSources({ projects: listing, now, codexHome: home });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.coverage.localStateFile, '.codex-global-state.sqlite');
+  assert.deepEqual(result.projectAliases, [
+    { sourceId: 'p1', hostId: 'local', chatgptProjectId: webId },
+    { sourceId: 'p2', hostId: 'local', chatgptProjectId: otherWebId },
+  ]);
+  assert.equal(result.observations.find(row => row.sourceId === 'moved').projectId, 'p2');
+  assert.equal(result.observations.find(row => row.sourceId === 'out').projectId, null);
+  assert.deepEqual(await readFile(file), before);
+});
+
+test('an absent SQLite setting never revives a legacy JSON project link', async t => {
+  const webId = 'g-p-' + '3'.repeat(32);
+  const listing = [...projects, { projectId: webId, projectKind: 'chatgpt' }];
+  const home = await fixture(t, { state: { 'local-projects': { p1: { id: 'p1', chatGptBacking: { projectId: webId } } } } });
+  const collect = () => collectRecentSources({ projects: listing, now, codexHome: home });
+  const legacy = await collect();
+  assert.equal(legacy.coverage.localStateFile, '.codex-global-state.json');
+  assert.equal(legacy.projectAliases.length, 1);
+  writeGlobalSettings(home, [['other', 'local-projects', '{}']]);
+  const current = await collect();
+  assert.deepEqual(current.errors, []);
+  assert.equal(current.coverage.localStateFile, '.codex-global-state.sqlite');
+  assert.deepEqual(current.projectAliases, []);
+});
+
+test('a damaged or unsupported current state reports a source error and preserves independent observations', async t => {
+  for (const damage of ['invalid database', 'missing table', 'unparseable setting', 'wrong setting type']) {
+    await t.test(damage, async t => {
+      const home = await fixture(t, { state: { 'projectless-thread-ids': ['local'] }, local: [{ id: 'local' }], cache: [{ id: 'cached' }] });
+      const path = join(home, '.codex-global-state.sqlite');
+      if (damage === 'invalid database') await writeFile(path, 'broken');
+      else if (damage === 'missing table') new DatabaseSync(path).close();
+      else writeGlobalSettings(home, [['global', 'local-projects', damage === 'unparseable setting' ? '{bad' : '[]']]);
+      const result = await collectRecentSources({ projects, now, codexHome: home });
+      assert.deepEqual(result.errors.map(error => error.source), ['local_membership']);
+      assert.deepEqual(result.projectAliases, []);
+      assert.deepEqual(result.observations.map(row => row.sourceId).sort(), ['cached', 'local']);
+      assert.equal(Object.hasOwn(result.observations.find(row => row.sourceId === 'local'), 'projectId'), false);
+    });
+  }
+});
+
 test('membership follows explicit moves in and out before exact path fallback', () => {
   const row = { id: 'chat', cwd: 'D:\\Projects\\One' };
   assert.equal(resolveLocalProject(row, { 'thread-project-assignments': { chat: { projectId: 'p2' } } }, projects), 'p2');

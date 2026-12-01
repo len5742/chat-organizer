@@ -58,7 +58,7 @@
   if(options.recentOnly===true && typeof tools.mcp__chat_organizer__get_connection_status==='function') {
     const status=unpack(await tools.mcp__chat_organizer__get_connection_status({}));
     const version=String(status.serverVersion??'').split('.').map(Number);
-    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=5))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.5 before updating.');
+    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=6))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.6 before updating.');
   }
   const local = async (op,args={}) => {
     const serviceArgs=op==='collect'?{projects:args.projects.map(project=>{

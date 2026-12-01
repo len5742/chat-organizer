@@ -4,6 +4,8 @@ This package is derived from a locally used organizer and is being prepared for 
 
 ## Local verification
 
+Version 0.2.6 passed all 322 automated tests on Windows with Node.js 24.22.3. The extracted marketplace ZIP also passed an Update now check through its bundled MCP service in a directory containing spaces. A synthetic local chat appeared under its linked ChatGPT project even though the legacy JSON settings marked the chat projectless. The SQLite settings file was byte-for-byte identical after the update. The current, previous, and stable panel addresses all served the 0.2.6 interface.
+
 Version 0.2.5 passed 314 automated tests on Windows with Node.js 24. New regression checks cover current-cache selection, failure reporting without stale fallback, deferring unnamed cloud records, retaining saved names when sources return previews, and exception naming. The package is rebuilt from the reviewed public source. The interface changes are limited to the version marker and a deferred-record count. The browser checks described below were performed for 0.2.4.
 
 The extracted 0.2.5 archive passed a separate service check from a directory containing spaces. Its bundled importer imported one fictional active chat and skipped one archived chat. The packaged service selected the current cache over a conflicting legacy cache, deferred an unnamed durable record, returned the expected saved catalog, and served all three current, previous, and stable interface resource addresses. An attempted isolated CLI installation could register the marketplace, but cache activation was denied by the execution environment's filesystem permissions. Full CLI installation was not reverified for 0.2.5.

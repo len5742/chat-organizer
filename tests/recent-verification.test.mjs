@@ -172,9 +172,9 @@ test('recent verification excludes old, observed well-named, and mapped cloud al
   },{sidebar:[{id:known.sourceId,kind:'chatgpt',title:known.title,updatedAt:Date.now()/1000}]});
 });
 
-for (const version of ['0.1.17','0.1.18','0.1.22','0.1.25','0.2.4']) test('recent verification preflight rejects service version '+version+' before a lease or any source reads',async()=>{
+for (const version of ['0.1.17','0.1.18','0.1.22','0.1.25','0.2.4','0.2.5']) test('recent verification preflight rejects service version '+version+' before a lease or any source reads',async()=>{
   await fixture([chat(1)],async({run,operations,reads,calls,store})=>{
-    await assert.rejects(run(),/Fully quit and reopen Codex.*0\.2\.5/);
+    await assert.rejects(run(),/Fully quit and reopen Codex.*0\.2\.6/);
     assert.deepEqual(operations,[]);assert.equal(reads.length,0);assert.equal(calls.lists,0);assert.equal(calls.collector,0);assert.equal(calls.status,1);
     assert.equal(store.maintenanceState().lastRecentRun,null);
   },{version});
