@@ -54,9 +54,9 @@ Every imported chat receives the organizer category **Uncategorized**, with no f
 
 Fully quit and reopen Codex after installing the plugin. Select Chat Organizer in a conversation and ask it to open the organizer. Verify the imported titles under Uncategorized, then press **Update now**.
 
-The assistant combines the current sidebar and project list, explicit archive records, local Codex metadata, and recent ChatGPT cache metadata. This adds the available local Codex conversations separately from the ChatGPT export and reconciles current source information. Review the update report's named exceptions and source coverage.
+The assistant reads your project list, sidebar, local Codex metadata and the active and archived chats available through the desktop app. Review the update report for named exceptions and any sources it could not read.
 
-An Update now run requests at most 50 recent sidebar entries, uses a 30-day ChatGPT cache window, and performs up to eight eligible saved-chat checks. The initial export supplies historical ChatGPT records beyond those recent sources.
+On a current host the updater follows every page of chat history, up to 50 entries at a time. It can also check up to eight unmatched saved chats per run. An export remains useful as an initial record of historical chats when the host only exposes part of the history.
 
 ## 6. Organize the starting list
 

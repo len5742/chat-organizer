@@ -26,7 +26,7 @@ The export ZIP and JSON can contain full messages and other account data. Keep t
 
 ## Source access
 
-Maintenance uses native host tools for current projects, recent chats, archive listings, and bounded reads of particular chats. Exact tool availability depends on the host and account.
+Maintenance uses native host tools for projects, the sidebar, active history, archives and individual metadata checks. Exact tool availability depends on the host and account.
 
 **Empty trash** sends a separately confirmed archive batch to the assistant in the hosting conversation. It requires host support for assistant messages and the native `set_thread_archived` tool. The preview includes individual Trash chats and the listed member chats of projects placed in Trash. The plugin records the exact approved chat and project IDs, progress, and individual outcomes. Successful archive acknowledgments hide the corresponding chat entries. The confirmation also authorizes removal of an organizer project entry after all its listed chats are confirmed archived, or when it has no listed chats. The source project remains in the app.
 
@@ -67,13 +67,13 @@ This is an architectural assessment, not a supported configuration. The package'
 
 ## Update coverage and deletion review
 
-An Update now run combines a recent sidebar request, current local index records, explicit archive lists, and a 30-day ChatGPT cache window. It also attempts up to eight eligible saved-chat verifications. The initial ChatGPT export supplies the historical records beyond that recent discovery window.
+Update now calls `list_threads` in history mode for ChatGPT and the local and known remote Codex hosts. It follows each cursor separately for active and archived chats. An incomplete listing, repeated cursor, mismatched source or conflicting status prevents individual checks for that source. The updater combines these listings with the sidebar and local index. A cached ChatGPT record alone cannot establish current availability. On an older host with `list_archived_threads`, the updater uses the previous discovery path with the sidebar, local index, 30-day cache and separate archive lists.
 
 The report's **source checks** count can include repeated observations of one item and archived or hidden records. **Visible saved items** counts the entries available in the organizer after filtering and linked-identity handling.
 
 An absent ID in a partial list does not establish deletion. Explicit archive evidence hides the corresponding entry. Conclusive missing-item responses can update its status. Ambiguous host failures remain unresolved. Three eligible unresolved checks, separated by at least six hours, can place a chat in Potentially deleted for the user to review. Rate limits, authentication failures, and access-denied responses follow separate handling.
 
-The workflow includes bounded full-audit support for explicitly requested maintenance. This distribution configures no audit schedule, and the Update now button requests recent-only maintenance.
+Up to eight unmatched saved chats receive individual checks per update. These checks request metadata only on current hosts. Confirmed archives, hidden entries, linked copies and chats awaiting owner review are excluded. An earlier failed lookup can leave checks pending. Update now runs on request and never starts a scheduled audit.
 
 ## Sharing diagnostics
 

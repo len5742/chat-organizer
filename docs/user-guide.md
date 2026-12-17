@@ -38,13 +38,13 @@ The first search exposes all matching titles, including matches inside collapsed
 
 ## 2 Update now
 
-Use **Update now** to discover recent chats and refresh source metadata, including titles, project membership, and known archive status. It asks the assistant in the hosting conversation to run the update; allow it time to finish.
+**Update now** checks active and archived history on the desktop, one page at a time. It refreshes titles, project membership and archive status. Allow the assistant in the hosting conversation time to finish.
 
-Each run also attempts **up to eight eligible saved-chat verification checks**. These usually concern chats updated within the last 30 days, plus older chats with an unresolved failed-check history. An item must wait at least six hours between verification attempts. Eligibility and source availability affect the actual number checked. An earlier failed lookup can leave later checks pending. Repeated clicks do not guarantee that a particular item will be checked immediately.
+If a saved chat is missing from both lists, the assistant can check its ID individually. Each update checks up to eight eligible chats, including older ones. Checks are spaced at least six hours apart for the same chat. A failed listing keeps that source out of individual verification. A chat stays in the organizer if its status is uncertain.
 
-The update preserves your categories, category order, and flame marks. Confirmed archived chats disappear from the organizer's display; saved metadata can remain in its database. Updates run when requested. No recurring schedule is created by this package.
+Your categories, their order and flame marks are preserved. A confirmed archive disappears from view. The organizer keeps the saved metadata. Updates run on request.
 
-For your initial history, start with a data export and the [first import process](first-import.md). Recent discovery does not establish complete historical coverage.
+For your initial history, start with a data export and the [first import process](first-import.md).
 
 ## 3 Refresh activity
 
@@ -211,7 +211,7 @@ Request a ChatGPT data export, download and extract it, then use the included im
 
 The original user encountered repeated sign-in prompts when requesting an export in the desktop app and succeeded using ChatGPT on the web. If that happens to you, try the web settings or the [OpenAI Privacy Portal](https://privacy.openai.com/). The [official export instructions](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data) describe both options.
 
-The current updater's sidebar request is limited to fifty entries, but it also uses other available local and recent metadata sources. That is not a universal fifty-chat account limit. An export is the starting point for the history included in that export; source availability and export completeness can vary.
+The desktop app supplies up to fifty chats per page. The organizer follows the pages available for each source. Older hosts that provide only a separate archive tool still use the recent sidebar, local records and cached metadata. Your initial export can include conversations that the app does not list.
 
 ### Desktop support and a possible web version
 
