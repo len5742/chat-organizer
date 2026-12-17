@@ -223,7 +223,7 @@
   <main id="organizer-scroll" aria-label="Chat Organizer">
     <header class="title-line">
       <button id="controls-toggle" class="controls-toggle" type="button" aria-expanded="true" aria-controls="organizer-controls header-meta" aria-label="Hide organizer controls" title="Hide organizer controls">▾</button>
-      <h1>Chat Organizer</h1><span class="badge" title="Software version 0.2.6" aria-label="Software version 0.2.6">0.2.6</span>
+      <h1>Chat Organizer</h1><span class="badge" title="Software version 0.2.7" aria-label="Software version 0.2.7">0.2.7</span>
       <div id="header-meta" class="header-meta">
         <span id="inventory-summary">Waiting for inventory</span>
         <span id="connection-state" class="combined-status state" data-state="connecting" role="status">Connecting</span>
@@ -235,7 +235,7 @@
     <section id="header-help" class="header-help" aria-label="Organizer help" hidden>
       <p class="intro">Use a chat’s bullet to mark it 🔥 or choose a category. Flame-marked chats stay visible inside collapsed projects. Chat titles open in the app; identified web Work chats open in your browser.</p>
       <dl class="help-definitions">
-        <dt>Update now</dt><dd>Find new chats and synchronize metadata. Checks up to 8 recent chats. Updates run when requested.</dd>
+        <dt>Update now</dt><dd>Check active and archived chat history. Up to 8 unmatched chats get individual checks per update.</dd>
         <dt>Refresh activity</dt><dd>Refresh titles and activity dates for existing local chats.</dd>
         <dt>Reload saved data</dt><dd>Display changes already saved, such as after Trash has been archived.</dd>
         <dt>Empty trash</dt><dd>Review and archive chats in Trash, including chats inside its projects. Once their listed chats are archived, project entries are removed from the organizer. Original projects remain in the app; unresolved entries stay available for review.</dd>
@@ -253,7 +253,7 @@
       <label class="add-field jump-field"><span>Jump to</span><select id="jump-category" aria-label="Jump to category" disabled><option value="">Choose a category…</option></select></label>
     </div>
     <div class="header-actions">
-      <button id="update-now" class="primary-action" type="button" title="Find new chats and synchronize broader changes." aria-describedby="update-status" disabled>Update now</button>
+      <button id="update-now" class="primary-action" type="button" title="Refresh active chats, projects and archives. Check up to eight unmatched chats." aria-describedby="update-status" disabled>Update now</button>
       <button id="refresh-activity" type="button" title="Refresh titles and activity dates for existing local chats." disabled>Refresh activity</button>
       <button id="reload" type="button" title="Display changes already saved, such as after Trash has been archived." disabled>Reload saved data</button>
       <div class="trash-actions" role="group" aria-label="Trash actions">
@@ -302,7 +302,7 @@
         <dt>Saved catalog</dt><dd id="server-state" class="state">Waiting</dd>
         <dt>Host</dt><dd id="detail-host">Waiting</dd>
         <dt>Protocol</dt><dd id="detail-protocol">Waiting</dd>
-        <dt>Interface</dt><dd>0.2.6</dd>
+        <dt>Interface</dt><dd>0.2.7</dd>
         <dt>Server</dt><dd id="detail-server">Waiting</dd>
         <dt>Saved at</dt><dd id="detail-saved">Waiting</dd>
         <dt>Inventory imported</dt><dd id="detail-import">Waiting</dd>
@@ -1545,7 +1545,7 @@
       $('update-status-summary').dataset.tone = tone;
       const recent = maintenanceState?.lastRecentRun?.sources;
       const checks = [];
-      if (Number.isSafeInteger(recent?.recentVerificationChecked)) checks.push(recent.recentVerificationChecked + ' recent check' + (recent.recentVerificationChecked === 1 ? '' : 's') + ' attempted');
+      if (Number.isSafeInteger(recent?.recentVerificationChecked)) checks.push(recent.recentVerificationChecked + ' individual check' + (recent.recentVerificationChecked === 1 ? '' : 's') + ' attempted');
       if (recent?.recentVerificationPending) checks.push(recent.recentVerificationPending + ' pending');
       $('update-check-summary').textContent = checks.join(' · ');
       $('update-check-summary').title = checks.length ? 'Verification counts from the last reported update; expand for all source checks and details.' : '';
@@ -1556,9 +1556,11 @@
       const run=value?.lastRecentRun;
       if(Number.isSafeInteger(run?.checked))parts.push(run.checked+' source check'+(run.checked===1?'':'s')+(Number.isSafeInteger(run.visibleItems)?'; '+run.visibleItems+' visible saved item'+(run.visibleItems===1?'':'s'):'')+'.');
       const recent=value?.lastRecentRun?.sources;
+      if (Number.isSafeInteger(recent?.chatgptActiveHistory)) parts.push(recent.chatgptActiveHistory + ' active ChatGPT chats listed.');
+      if (Number.isSafeInteger(recent?.historyDiscrepancies)) parts.push(recent.historyDiscrepancies + ' unmatched saved chat' + (recent.historyDiscrepancies === 1 ? '.' : 's.'));
       if (recent?.unnamedRemoteSkipped) parts.push(recent.unnamedRemoteSkipped + ' unnamed cloud record'+(recent.unnamedRemoteSkipped===1?'':'s')+' deferred until source names are available.');
-      if (Number.isSafeInteger(recent?.recentVerificationChecked)) parts.push(recent.recentVerificationChecked + ' recent verification attempt'+(recent.recentVerificationChecked===1?'':'s')+'.' + (recent.recentVerificationPending ? ' ' + recent.recentVerificationPending + ' recent check'+(recent.recentVerificationPending===1?'':'s')+' pending.' : ''));
-      if (value?.recentVerificationRetryAfter && Date.parse(value.recentVerificationRetryAfter)>Date.now()) parts.push('Recent checks paused until ' + formatTime(value.recentVerificationRetryAfter) + '.');
+      if (Number.isSafeInteger(recent?.recentVerificationChecked)) parts.push(recent.recentVerificationChecked + ' individual verification attempt'+(recent.recentVerificationChecked===1?'':'s')+'.' + (recent.recentVerificationPending ? ' ' + recent.recentVerificationPending + ' individual check'+(recent.recentVerificationPending===1?'':'s')+' pending.' : ''));
+      if (value?.recentVerificationRetryAfter && Date.parse(value.recentVerificationRetryAfter)>Date.now()) parts.push('Individual checks paused until ' + formatTime(value.recentVerificationRetryAfter) + '.');
       return parts.join(' ');
     }
     let renderedExceptionReport;
@@ -1904,7 +1906,7 @@
         return;
       }
       try {
-        const result = await request('ui/initialize', { appInfo: { name: 'chat-organizer', version: '0.2.6' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: PROTOCOL });
+        const result = await request('ui/initialize', { appInfo: { name: 'chat-organizer', version: '0.2.7' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: PROTOCOL });
         if (!result || result.protocolVersion !== PROTOCOL || typeof result.hostCapabilities !== 'object') throw new Error('The host did not confirm a supported organizer connection.');
         hostCapabilities = result.hostCapabilities;
         if (!hostCapabilities.serverTools) throw new Error('The host has not enabled organizer server tools.');
