@@ -8,9 +8,9 @@ Chat Organizer saves a local catalog of chat and project titles, links, categori
 
 ![Chat Organizer showing synthetic example chats and categories](docs/images/organizer-demo.png)
 
-The preview uses fictional example data. This public package is version **0.2.6**.
+The preview uses fictional example data. This public package is version **0.2.7**.
 
-Update now reads project assignments and links from the desktop app’s current SQLite settings. This lets it group local chats under their linked ChatGPT projects after the app moves those settings out of JSON. See the [0.2.6 release notes](docs/releases/0.2.6.md).
+**Update now** reads every page of active and archived chat history available from the current desktop app. It checks unmatched saved chats individually, up to eight per run. See the [0.2.7 release notes](docs/releases/0.2.7.md).
 
 **Experimental Windows desktop integration.** The organizer requires a compatible Codex desktop host with local plugins, MCP Apps, and native chat/project tools. Automatic discovery depends on host capabilities and local metadata schemas. Fresh-account access and other operating systems require additional integration testing.
 
@@ -40,7 +40,7 @@ The package includes source, tests, an icon, and a build that produces a local p
 | Node.js | Version 24 or newer, available as `node` to the desktop app |
 | Source build | pnpm 11.25.0 |
 | Plugin installation | A Codex CLI exposing `codex plugin marketplace add` and `codex plugin add` |
-| Metadata updates | Native `list_projects`, `list_threads`, and `list_archived_threads` tools |
+| Metadata updates | Native `list_projects` and `list_threads` tools with history access. Older hosts can use their separate archive tool for limited updates. |
 | Chat verification | Native `read_thread` tool |
 | Opening chats | The host's supported link or conversation navigation route |
 | Empty trash | Host support for assistant messages and the native `set_thread_archived` tool |
@@ -81,7 +81,7 @@ Codex supports local marketplace directories and the `plugin@marketplace` instal
 
 ### Install a built marketplace archive
 
-If you received `chat-organizer-0.2.6-plugin.zip`, extract it and open PowerShell in the directory that contains its `.agents` and `plugins` folders. Install from that directory:
+If you received `chat-organizer-0.2.7-plugin.zip`, extract it and open PowerShell in the directory that contains its `.agents` and `plugins` folders. Install from that directory:
 
 ```powershell
 codex plugin marketplace add "."
@@ -102,7 +102,7 @@ Replace the example path with your extracted export directory. The importer stor
 
 After this initial population, **Update now** asks the hosting assistant to discover currently available chats and projects. The assistant retrieves the bundled workflow with `get_maintenance_workflow`, then runs it through the organizer service and native app tools. The update may take a few minutes and produces a coverage report.
 
-Update now combines the recent sidebar, current local interactive chats, and recent cached ChatGPT metadata. The sidebar request is bounded to 50 entries and the cache window is 30 days. Historical ChatGPT coverage comes from the initial export. The update report identifies unavailable sources and incomplete verification.
+Update now reads the project list, sidebar, local index, and all available pages of active and archived chats. It compares permanent IDs separately for each source. The update report identifies unavailable sources and incomplete verification. Only a completed pair of listings can trigger individual checks for unmatched chats on that source.
 
 The metadata workflow treats source titles and returned chat content as data. It uses explicit archive or missing-item evidence and retains saved entries when a partial listing cannot establish their status.
 
@@ -112,7 +112,7 @@ Once items appear, use an item's bullet to choose a category or add a flame. Cat
 
 | Button | Use it to |
 | --- | --- |
-| **Update now** | Discover recent items, refresh source metadata, and perform up to eight eligible saved-chat verification checks through the assistant |
+| **Update now** | Refresh chat and project metadata, reconcile archive status and check up to eight unmatched saved chats |
 | **Refresh activity** | Refresh titles and activity dates of existing local Codex chats |
 | **Reload saved data** | Display the latest organizer data already saved by another panel or operation |
 

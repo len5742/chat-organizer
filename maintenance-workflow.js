@@ -8,7 +8,7 @@
   if(typeof tools.mcp__chat_organizer__maintain_catalog!=='function') {
     throw new Error('The organizer service is unavailable. Fully quit and reopen Codex to load the installed Chat Organizer plugin, then press Update now again.');
   }
-  const requiredTools=['mcp__codex_app__list_projects','mcp__codex_app__list_threads','mcp__codex_app__list_archived_threads'];
+  const requiredTools=['mcp__codex_app__list_projects','mcp__codex_app__list_threads'];
   const unavailable=requiredTools.filter(name=>typeof tools[name]!=='function');
   if(unavailable.length)throw new Error('This assistant host cannot update the organizer because these native app tools are unavailable: '+unavailable.join(', '));
   const dryRun = options.dryRun === true;
@@ -27,13 +27,13 @@
     throw new Error('Unexpected app response.');
   };
   const conclusiveMissing = (message,item) => {
-    if (/could not determine|unavailable|failed hosts|timed? ?out|permission|access denied|do not have access|don.t have access|unauthori[sz]ed|forbidden|rate.?limit|too many requests|\b429\b/i.test(message)) return false;
+    if (/could not determine|hosts without a readable match|unavailable|failed hosts|timed? ?out|permission|access denied|do not have access|don.t have access|unauthori[sz]ed|forbidden|rate.?limit|too many requests|\b429\b/i.test(message)) return false;
     if (item.hostId && item.hostId!=='local' && /no rollout/i.test(message)) return false;
     return /(?:conversation|thread|chat|rollout) (?:was )?not found|no (?:conversation|thread|rollout) (?:found|exists)|conversation_not_found|thread_not_found|conversation_deleted|thread_deleted/i.test(message);
   };
   const unresolvedLookup = message =>
     !/rate.?limit|too many requests|\b429\b|permission|access denied|do not have access|don.t have access|unauthori[sz]ed|forbidden|authenticat|network|timed? ?out|ECONN|ENOTFOUND|fetch failed/i.test(message)
-    && /could not determine|unavailable or failed hosts|no matching conversation|no rollout/i.test(message);
+    && /could not determine|hosts without a readable match|unavailable or failed hosts|no matching conversation|no rollout/i.test(message);
   const sourceTitle = thread => {
     const name = typeof thread.name === 'string' ? thread.name.trim() : '';
     if (name && name !== thread.id && name.length <= 1000) return name;
@@ -58,7 +58,7 @@
   if(options.recentOnly===true && typeof tools.mcp__chat_organizer__get_connection_status==='function') {
     const status=unpack(await tools.mcp__chat_organizer__get_connection_status({}));
     const version=String(status.serverVersion??'').split('.').map(Number);
-    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=6))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.6 before updating.');
+    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=7))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.7 before updating.');
   }
   const local = async (op,args={}) => {
     const serviceArgs=op==='collect'?{projects:args.projects.map(project=>{
@@ -108,17 +108,115 @@
       }catch(error){if(error.code!=='STALE_REVISION'||retry===2)throw error;}
     }
   };
-  const listArchives = async args => {
-    const rows=[];let cursor;
-    const seen=new Set();
+  // Older desktops supplied a dedicated archive reader. On current desktops
+  // both lists are paged through history, separately for each source and host.
+  const legacyArchives=typeof tools.mcp__codex_app__list_archived_threads==='function';
+  const scopeOf = item => item.source==='chatgpt' ? 'chatgpt' : 'codex:'+(item.hostId||'local');
+  const keyOf = (source,id) => source+':chat:'+id;
+  const sourceCounts={}, covered=new Set(), listed=new Set(), archiveIds=new Set();
+  const activeRows=[], savedIds=new Set();
+  let snapshot, listingStopped=false;
+  const listHistory = async (scope,archived) => {
+    const rows=new Map(), cursors=new Set();
+    let cursor;
     do {
-      const page=unpack(await tools.mcp__codex_app__list_archived_threads({...args,limit:50,...(cursor?{cursor}:{})}));
-      if(!Array.isArray(page.threads))throw new Error('Incomplete archive listing.');
-      rows.push(...page.threads);cursor=page.nextCursor;
-      if(cursor && seen.has(cursor))throw new Error('Archive pagination repeated a cursor.');
-      seen.add(cursor);
+      if(!legacyArchives&&Date.now()-started>(options.maxRunMs??10*60*1000))throw new Error('History listing exceeded the update time limit.');
+      const args={...scope,limit:50,...(cursor?{cursor}:{})};
+      const page=unpack(legacyArchives
+        ? await tools.mcp__codex_app__list_archived_threads(args)
+        : await tools.mcp__codex_app__list_threads({...args,mode:'history',archived}));
+      // A recent/sidebar response must never be interpreted as an archive.
+      if(!Array.isArray(page?.threads)||page.pinnedThreads||page.sections||page.unavailableHosts?.length||
+          page.unavailableSources?.length||page.hasMore===true&&!page.nextCursor||
+          (!legacyArchives && !Object.hasOwn(page,'nextCursor')))
+        throw new Error('Incomplete '+(archived?'archive':'active history')+' listing.');
+      for(const t of page.threads) {
+        if(typeof t?.id!=='string'||!t.id.trim()||t.id.length>300||t.id.trim()!==t.id||
+            (!legacyArchives && (t.kind!==scope.source || (scope.hostId && t.hostId!==scope.hostId) ||
+              (typeof t.archived==='boolean' && t.archived!==archived))))
+          throw new Error('Unexpected chat identity in the history listing.');
+        rows.set(t.id,t);
+      }
+      cursor=page.nextCursor;
+      if(cursor!=null && (typeof cursor!=='string'||!cursor.trim()||!page.threads.length))throw new Error('Invalid history cursor.');
+      if(cursor && cursors.has(cursor))throw new Error((archived?'Archive':'History')+' pagination repeated a cursor.');
+      if(cursor)cursors.add(cursor);
     }while(cursor);
     return rows;
+  };
+  const readListings = async (projects,sidebar) => {
+    const scopes=[{source:'chatgpt'},{source:'codex',hostId:'local'}];
+    if(!legacyArchives) {
+      snapshot=unpack(await tools.mcp__chat_organizer__get_inventory({}));
+      if(!Array.isArray(snapshot?.items))throw new Error('The saved inventory could not be read.');
+      for(const item of snapshot.items)savedIds.add(item.id);
+      const hosts=new Set();
+      for(const t of [...sidebar.threads,...(sidebar.pinnedThreads??[]),...projects,...snapshot.items]) {
+        if((t.kind==='codex'||t.projectKind==='remote'||t.source==='codex'&&t.kind==='chat'&&!t.webConversationId)
+            && t.hostId && t.hostId!=='local')hosts.add(t.hostId);
+      }
+      for(const hostId of hosts)scopes.push({source:'codex',hostId});
+    }
+    const unavailableHosts=new Set((sidebar.unavailableHosts??[]).map(x=>x?.hostId??x?.id??x));
+    const unavailableSources=new Set((sidebar.unavailableSources??[]).map(x=>x?.source??x?.kind??x));
+    for(const scope of scopes) {
+      const name=scope.hostId||scope.source;
+      if(!legacyArchives && (unavailableHosts.has(scope.hostId)||unavailableSources.has(scope.source))) {
+        stats.errors.push({source:'history',message:(name+' is unavailable. Saved chats were retained.').slice(0,250)});
+        continue;
+      }
+      let active, archived;
+      for(const archive of legacyArchives?[true]:[false,true]) {
+        try {
+          const rows=await listHistory(scope,archive);
+          if(archive)archived=rows;else active=rows;
+        } catch(error) {
+          const source=(name+(archive?'_archives':'_history')).slice(0,100);
+          const message=String(error).slice(0,250);
+          stats.errors.push({source,message});
+          if(/rate.?limit|too many requests|\b429\b|exceeded the update time limit/i.test(message)) {
+            listingStopped=true;
+            return;
+          }
+        }
+      }
+      if(active&&archived&&[...archived.keys()].some(id=>active.has(id))) {
+        stats.errors.push({source:'history',message:(name+' returned the same ID as active and archived. Conflicting listings were ignored.').slice(0,250)});
+        continue;
+      }
+      if(active&&archived)covered.add(scopeOf(scope));
+      else active=undefined; // A failed archive read cannot safely revive a saved archive.
+      const prefix=scope.source==='chatgpt'?'chatgpt':scope.hostId==='local'?'local':'remote';
+      for(const [rows,label] of [[active,'ActiveHistory'],[archived,'ArchiveHistory']])if(rows) {
+        const field=prefix+label;
+        sourceCounts[field]=(sourceCounts[field]??0)+rows.size;
+        for(const t of rows.values()) {
+          const id=keyOf(scope.source,t.id);
+          listed.add(id);
+          if(rows===archived) {
+            archiveIds.add(id);
+          } else activeRows.push(t);
+        }
+      }
+    }
+  };
+  // Select only visible, unlinked gaps from successfully exhausted pairs.
+  // A missing listing is never a deletion signal. A lookup still needs
+  // an explicit missing response before the existing review rules can hide it.
+  const discrepancyBatch = async () => {
+    const state=dryRun?{}:await local('state');
+    const retry=state.recentVerificationRetryAfter;
+    const retryAfter=Date.parse(retry)>Date.now()?retry:null;
+    const gaps=snapshot.items.filter(item=>item.kind==='chat'&&item.availability==='available'&&!item.deletionReview
+      &&!(item.source==='codex'&&item.webConversationId)&&covered.has(scopeOf(item))&&!listed.has(item.id));
+    const when=item=>Date.parse(item.lastCheckedAt)||0;
+    const cutoff=Date.now()-6*60*60*1000;
+    const due=gaps.filter(item=>when(item)<=cutoff).sort((a,b)=>when(a)-when(b)||a.id.localeCompare(b.id));
+    stats.sources.historyDiscrepancies=gaps.length;
+    stats.sources.checksCoolingDown=gaps.length-due.length;
+    for(const item of gaps)if(when(item)>cutoff)stats.exceptions.push(namedException(item,'verification_pending',
+      'Absent from both listings. Waiting six hours since the last check before trying again.'));
+    return {pending:due.length,pendingItems:due,items:retryAfter||listingStopped?[]:due.slice(0,8),retryAfter};
   };
   if(!dryRun) {
     const lease=await local('acquire');
@@ -129,18 +227,21 @@
   const fetched=await Promise.allSettled([
     tools.mcp__codex_app__list_projects({}).then(unpack),
     tools.mcp__codex_app__list_threads({limit:50}).then(unpack),
-    listArchives({source:'chatgpt'}),listArchives({source:'codex',hostId:'local'})
   ]);
-  const labels=['projects','recent_sidebar','chatgpt_archives','local_archives'];
+  const labels=['projects','recent_sidebar'];
   fetched.forEach((r,i)=>{if(r.status==='rejected')stats.errors.push({source:labels[i],message:String(r.reason).slice(0,250)});});
   if(fetched[0].status!=='fulfilled'||fetched[1].status!=='fulfilled')return await finish({...stats,complete:false,elapsedSeconds:(Date.now()-started)/1000});
   const projects=fetched[0].value.projects,sidebar=fetched[1].value;
   if(!Array.isArray(projects)||!Array.isArray(sidebar.threads))throw new Error('Invalid current inventory.');
+  await readListings(projects,sidebar);
   const collected=await local('collect',{projects});
   stats.errors.push(...collected.errors);
   stats.exceptions.push(...(collected.exceptions??[]));
   const now=new Date().toISOString();
-  const observations=[...collected.observations];
+  // A cached chat missing from the current listings still needs verification.
+  // A stale cache alone must not restore an archive or mask a discrepancy.
+  const observations=collected.observations.filter(row=>legacyArchives||row.evidence!=='chatgpt_cache');
+  if(!legacyArchives)for(const id of observations.filter(row=>row.evidence==='local_index').map(row=>row.id))listed.add(id);
   // The sidebar can return null for a local chat which still has an explicit
   // project assignment. Only the local collector's explicit projectless state
   // establishes removal; a null sidebar field does not establish that fact.
@@ -163,11 +264,44 @@
     }
     observations.push(observation);
   }
-  for(const t of [...(sidebar.pinnedThreads??[]),...sidebar.threads]) {
+  const sidebarRows=[...(sidebar.pinnedThreads??[]),...sidebar.threads];
+  const indexed=new Set(collected.observations.filter(o=>o.evidence==='local_index').map(o=>o.id));
+  const projectIds=new Set(projects.map(p=>p.projectId));
+  const sidebarById=new Map(sidebarRows.map(t=>[keyOf(t.kind,t.id),t]));
+  const historical=new Set();
+  for(const t of activeRows) {
+    const id=keyOf(t.kind,t.id);
+    if(indexed.has(id))continue; // keep the local index's explicit project assignment and title
+    const title=sourceTitle(t);
+    if(!title) {
+      if(savedIds.has(id))continue;
+      if(t.kind==='codex' && t.hostId!=='local'&&!sidebarById.has(id))unnamedRemoteSkipped++;
+      else if(!sidebarById.has(id))stats.exceptions.push(namedException({id},'title_pending','Waiting for a usable title in history.'));
+      continue;
+    }
+    historical.add(id);
+    const row={id,source:t.kind,sourceId:t.id,kind:'chat',title,hostId:t.hostId??null,
+      observedAt:now,evidence:'sidebar',outcome:'found',url:(t.kind==='chatgpt'?'https://chatgpt.com/c/':'codex://threads/')+t.id};
+    const recent=sidebarById.get(id);
+    // Bulk history can have a blank project or an unrelated GPT ID. Only
+    // apply a verified project or an explicit project removal in Recents.
+    if(projectIds.has(t.projectId))row.projectId=t.projectId;
+    else if(t.kind==='chatgpt'&&t.projectId===null&&recent?.projectId===null)row.projectId=null;
+    else if(!t.projectId&&projectIds.has(recent?.projectId))row.projectId=recent.projectId;
+    const updated=activityDate(t.updatedAt);
+    if(updated!==undefined)row.updatedAt=updated;
+    observations.push(row);
+  }
+  for(const t of sidebarRows) {
+    const id=keyOf(t.kind,t.id);
+    if(!legacyArchives) {
+      listed.add(id);
+      if(!covered.has(scopeOf({source:t.kind,hostId:t.hostId}))||historical.has(id)||indexed.has(id)||archiveIds.has(id))continue;
+    }
     if(!['chatgpt','codex'].includes(t.kind)||typeof t.title!=='string'||!t.title.trim())continue;
     const title = sourceTitle(t);
     if (!title && t.kind === 'codex' && t.hostId && t.hostId !== 'local') {
-      unnamedRemoteSkipped++;
+      if(!savedIds.has(id))unnamedRemoteSkipped++;
       continue;
     }
     const observation={id:t.kind+':chat:'+t.id,source:t.kind,sourceId:t.id,kind:'chat',...(title?{title}:{}),hostId:t.hostId??null,observedAt:now,evidence:'sidebar',outcome:'found',url:t.kind==='chatgpt'?'https://chatgpt.com/c/'+t.id:'codex://threads/'+t.id};
@@ -184,17 +318,12 @@
     const updatedAt=activityDate(t.updatedAt);if(updatedAt!==undefined)observation.updatedAt=updatedAt;
     observations.push(observation);
   }
-  const archiveIds=new Set();
-  for(let i=2;i<4;i++)if(fetched[i].status==='fulfilled')for(const t of fetched[i].value) {
-    const id=(i===2?'chatgpt':'codex')+':chat:'+t.id;archiveIds.add(id);
-    observations.push({id,observedAt:now,evidence:'archive_list',outcome:'archived'});
-  }
-  // Source order is intentional: old cache observations, then fresh sidebar,
-  // then explicit archive state. Field-level timestamps prevent regressions.
+  for(const id of archiveIds)observations.push({id,observedAt:now,evidence:'archive_list',outcome:'archived'});
+  // Archives are explicit and take precedence over older observations.
   for(let i=0;i<observations.length;i+=25)await apply(observations.slice(i,i+25));
-  stats.sources={...collected.counts,sidebarMembershipUnverified:unverifiedSidebarMemberships,unnamedRemoteSkipped};stats.projectCount=projects.length;stats.observations=observations.length;
+  stats.sources={...collected.counts,...sourceCounts,sidebarMembershipUnverified:unverifiedSidebarMemberships,unnamedRemoteSkipped};stats.projectCount=projects.length;stats.observations=observations.length;
   if(options.recentOnly===true && mode==='recent' && (options.verifyRecent??true) && !dryRun) {
-    const batch=await local('verificationBatch',{observedIds:observations.filter(x=>x.outcome==='found'||x.outcome==='archived').map(x=>x.id),limit:8});
+    const batch=legacyArchives ? await local('verificationBatch',{observedIds:observations.filter(x=>x.outcome==='found'||x.outcome==='archived').map(x=>x.id),limit:8}) : await discrepancyBatch();
     stats.sources.recentVerificationCandidates=batch.pending;
     let verified=0;
     const attempted=new Set();
@@ -206,8 +335,8 @@
       let observation;
       try {
         stats.probeCalls++;
-        const result=unpack(await tools.mcp__codex_app__read_thread({threadId:item.sourceId,...(item.source==='codex'&&item.hostId?{hostId:item.hostId}:{}),turnLimit:1,includeOutputs:false,maxOutputCharsPerItem:600}));
-        if(result.thread?.id!==item.sourceId) throw new Error('Lookup returned no matching conversation');
+        const result=unpack(await tools.mcp__codex_app__read_thread({threadId:item.sourceId,...(item.source==='codex'&&item.hostId?{hostId:item.hostId}:{}),...(legacyArchives?{turnLimit:1,includeOutputs:false,maxOutputCharsPerItem:600}:{includeTurns:false})}));
+        if(result.thread?.id!==item.sourceId || result.thread.kind && result.thread.kind!==item.source || item.hostId && result.thread.hostId && result.thread.hostId!==item.hostId) throw new Error('Lookup returned no matching conversation');
         observation={...base,outcome:'found'};
         const title = sourceTitle(result.thread);
         if (title) observation.title = title;
@@ -223,6 +352,9 @@
         const detail=(item.availability==='not_found'?'Already marked Not found and hidden. ':'')+observation.error;
         stats.exceptions.push(namedException(item,'verification_failed',detail));
         stats.errors.push({source:'recent_verification',message:((item.title||item.id).slice(0,120)+': '+observation.error).slice(0,500)});
+        // A single unreadable ID need not block other discrepancies. Shared
+        // host failures and rate limits still stop the individual checks.
+        if(!legacyArchives && /hosts without a readable match/i.test(observation.error) && unresolvedLookup(observation.error))continue;
         if(/rate.?limit|too many requests|\b429\b/i.test(observation.error)) {
           const deferred=await local('deferVerification');stats.deferred='Recent verification cooldown until '+deferred.retryAfter;
         }
@@ -230,10 +362,11 @@
       }
     }
     stats.sources.recentVerificationChecked=verified;
-    stats.sources.recentVerificationPending=Math.max(0,batch.pending-verified);
+    stats.sources.recentVerificationPending=Math.max(0,batch.pending-verified)+(stats.sources.checksCoolingDown??0);
     for(const item of batch.pendingItems??batch.items)if(!attempted.has(item.id))stats.exceptions.push(namedException(item,'verification_pending',
-      (item.availability==='not_found'?'Already marked Not found and hidden. ':'')+(batch.retryAfter?'Waiting for the source cooldown to end.':stats.errors.some(error=>error.source==='recent_verification')?'Not checked because an earlier lookup failed.':'Waiting for a later update within the limit of eight checks per run.')));
+      (item.availability==='not_found'?'Already marked Not found and hidden. ':'')+(listingStopped?'History retrieval stopped early.':batch.retryAfter?'Waiting for the source cooldown to end.':stats.errors.some(error=>error.source==='recent_verification')?'Not checked because an earlier lookup failed.':'Waiting for a later update within the limit of eight checks per run.')));
   }
+  if(dryRun&&!legacyArchives)await discrepancyBatch();
   if(dryRun)return {...stats,complete:stats.errors.length===0,elapsedSeconds:(Date.now()-started)/1000};
   let state=await local('state');
   // Manual recent updates finish independently of the weekly saved-ID audit.
@@ -275,7 +408,7 @@
           // Local index observations are direct current records. ChatGPT cached
           // records still get an individual read during the complete audit.
           const direct=confirmed.get(item.id);
-          if(direct && item.source==='codex' && (!item.hostId||item.hostId==='local'))return {...direct,observedAt:base.observedAt};
+          if(direct && (historical.has(item.id) || item.source==='codex' && (!item.hostId||item.hostId==='local')))return {...direct,observedAt:base.observedAt};
           if(stats.probeCalls>=(options.maxProbeCalls??80))return null;
           // A paced batch may outlast the lease; renew before every source read.
           await local('renew',{token:leaseToken});
