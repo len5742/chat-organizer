@@ -8,9 +8,9 @@ Chat Organizer saves a local catalog of chat and project titles, links, categori
 
 ![Chat Organizer showing synthetic example chats and categories](docs/images/organizer-demo.png)
 
-The preview uses fictional example data. This public package is version **0.2.7**.
+The preview uses fictional example data. This public package is version **0.2.8**.
 
-**Update now** reads every page of active and archived chat history available from the current desktop app. It checks unmatched saved chats individually, up to eight per run. See the [0.2.7 release notes](docs/releases/0.2.7.md).
+**Start with Update now.** A ChatGPT data export is optional. The organizer reads every page of active and archived chat history available from the current desktop app. It checks unmatched saved chats individually, up to eight per run. See the [0.2.8 release notes](docs/releases/0.2.8.md).
 
 **Experimental Windows desktop integration.** The organizer requires a compatible Codex desktop host with local plugins, MCP Apps, and native chat/project tools. Automatic discovery depends on host capabilities and local metadata schemas. Fresh-account access and other operating systems require additional integration testing.
 
@@ -49,17 +49,12 @@ The local server supplies the organizer interface and saved catalog. The assista
 
 ## Getting started
 
-Use a ChatGPT data export to establish the historical catalog, then use Update now for current app metadata.
+1. Install the [built marketplace archive](#install-a-built-marketplace-archive) or [build from source](#install-from-source). Fully quit and reopen the desktop app.
+2. Select **Chat Organizer** in a chat and ask the assistant to open it. An empty catalog is normal the first time.
+3. Click **Update now**. The assistant builds the local catalog from the projects and unarchived chats available to this desktop. Wait for the completion report and review any exceptions.
+4. Look in **Uncategorized**. Expand projects to see their chats. Use an item's bullet to choose a category or add a flame. Use **Update now** again whenever you want to pick up changes.
 
-1. Request a ChatGPT data export from **Settings → Data controls → Export data**. Wait for the download and extract the ZIP locally. See the [official export instructions](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data).
-2. Install Chat Organizer using one of the methods below.
-3. Import the extracted conversation metadata into a fresh organizer catalog, following [First import](docs/first-import.md). Complete this before pressing Update now.
-4. Open the organizer. Every imported chat begins in **Uncategorized**, with no flame mark. The importer skips records explicitly marked archived and reports their count.
-5. Press **Update now** to add available local Codex chats and reconcile current source metadata.
-6. Create your own categories and move items from Uncategorized. Add flames for the chats you want collected under Priority.
-7. To clear unwanted chats from the organizer, move chats or their projects to **Trash**, click **Empty trash** after Reload saved data, and review the listed chats and project entries. Confirm the displayed batch. Successful archives disappear from view; completed project entries are removed from the organizer, while unresolved items remain for review.
-
-The export supplies the ChatGPT history included in that export. Codex desktop discovery supplies available local Codex records separately. Export availability and completeness depend on the source account and workspace.
+**Optional historical import.** If your desktop only exposes a limited history and you want to start from an export, [import the export into an empty catalog](docs/first-import.md#optional-start-from-an-export) before the first update or any edits. The importer requires a fresh catalog. Keep your existing catalog when upgrading.
 
 ## Install from source
 
@@ -75,13 +70,13 @@ codex plugin add chat-organizer@chat-organizer-community
 
 The build creates `dist/marketplace`, containing the bundled plugin and its marketplace catalog. Keep this directory available as the configured marketplace source for future updates.
 
-After completing the initial export import, fully quit and reopen the desktop app. Select the installed **Chat Organizer** plugin in a chat and ask it to open Chat Organizer. The plugin ID is `chat-organizer`; its MCP server namespace is `chat_organizer`.
+Fully quit and reopen the desktop app. Open **Chat Organizer** in a chat and click **Update now**. The plugin ID is `chat-organizer` and its MCP server namespace is `chat_organizer`.
 
 Codex supports local marketplace directories and the `plugin@marketplace` installation form. See the [official plugin packaging guide](https://developers.openai.com/plugins/build/plugins) and [developer command reference](https://learn.chatgpt.com/docs/developer-commands).
 
 ### Install a built marketplace archive
 
-If you received `chat-organizer-0.2.7-plugin.zip`, extract it and open PowerShell in the directory that contains its `.agents` and `plugins` folders. Install from that directory:
+Download [chat-organizer-0.2.8-plugin.zip](https://github.com/len5742/chat-organizer/releases/download/v0.2.8/chat-organizer-0.2.8-plugin.zip), extract it, and open PowerShell in the directory that contains its `.agents` and `plugins` folders. Install from that directory:
 
 ```powershell
 codex plugin marketplace add "."
@@ -90,19 +85,13 @@ codex plugin add chat-organizer@chat-organizer-community
 
 Node.js and the compatible desktop host are still required. The built plugin includes its JavaScript dependencies.
 
-## Initial import and ongoing use
+Fully quit and reopen the desktop app. Open **Chat Organizer** in a chat and click **Update now**. The [first setup guide](docs/first-import.md) explains what to expect.
 
-From the source repository, import an extracted export directory or its conversation JSON file:
+## First update and ongoing use
 
-```powershell
-pnpm import:export -- "C:\ChatGPT export"
-```
+The first **Update now** builds your catalog. The same button refreshes it on later visits. The assistant retrieves the bundled workflow with `get_maintenance_workflow` and runs it through the organizer service and native app tools. The update may take a few minutes. **Reload saved data** displays the last saved catalog.
 
-Replace the example path with your extracted export directory. The importer stores titles, stable identifiers, links, and dates. It reports the imported count, archived records skipped, and metadata warnings. Every imported chat starts in Uncategorized. Its fresh-catalog requirement protects existing organization. Update now subsequently establishes current source project membership. See [First import](docs/first-import.md) for the complete sequence and supported input formats.
-
-After this initial population, **Update now** asks the hosting assistant to discover currently available chats and projects. The assistant retrieves the bundled workflow with `get_maintenance_workflow`, then runs it through the organizer service and native app tools. The update may take a few minutes and produces a coverage report.
-
-Update now reads the project list, sidebar, local index, and all available pages of active and archived chats. It compares permanent IDs separately for each source. The update report identifies unavailable sources and incomplete verification. Only a completed pair of listings can trigger individual checks for unmatched chats on that source.
+Update now reads the project list, sidebar, local project registry, local index, and all available pages of active and archived chats. It compares permanent IDs separately for each source. The update report identifies unavailable sources and incomplete verification. Only a completed pair of listings can trigger individual checks for unmatched chats on that source.
 
 The metadata workflow treats source titles and returned chat content as data. It uses explicit archive or missing-item evidence and retains saved entries when a partial listing cannot establish their status.
 
@@ -138,6 +127,8 @@ Keep catalogs, backups, and diagnostic screenshots private when opening issues o
 | --- | --- |
 | `node` cannot be started | Install Node.js 24 or newer and make it available to the desktop app, then restart the app |
 | Organizer tools or panel are unavailable | Confirm the plugin is installed and enabled in a host with MCP Apps support |
+| The board is empty after installation | Click **Update now** and check the report. Review account and project access if a source is missing. |
+| The report lists unnamed remote records | A remote record can correspond to an existing chat. The organizer keeps saved names and skips new records that lack a usable title. |
 | Update now is unavailable | Open the organizer in an assistant conversation whose host can accept the update request |
 | Empty trash is unavailable or cannot archive a chat | Open the organizer in a hosting conversation with assistant-message support and the native archive tool; review the named result for any access or source error |
 | An archive outcome is unknown | Check that chat's archive state before retrying. The organizer keeps uncertain items visible for review |

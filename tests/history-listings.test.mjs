@@ -17,7 +17,8 @@ async function fixture(saved, options, check) {
   const store=new CatalogStore(':memory:');
   if(saved.length)store.importInventory({items:saved,coverage:'test only'});
   const server=createOrganizerServer(store,'stdio',{recentCollector:async()=>({
-    observations:options.observations??[],errors:[],exceptions:[],counts:{},coverage:{}
+    observations:options.observations??[],localProjects:options.localProjects??[],projectAliases:options.aliases??[],
+    errors:[],exceptions:[],counts:{},coverage:{}
   })});
   const client=new Client({name:'listing-tests',version:'1.0.0'});
   const [a,b]=InMemoryTransport.createLinkedPair();
@@ -46,10 +47,37 @@ async function fixture(saved, options, check) {
         return response(options.read?.(args)??{thread:entry(args.threadId)});
       }
     };
+    if(options.bothReaders)tools.mcp__codex_app__list_archived_threads=async()=>{throw Error('Unexpected legacy listing')};
     const update=(opts={})=>run(tools,{mode:'recent',recentOnly:true,wait:async ms=>waits.push(ms),...opts});
     await check({store,update,reads,pages,waits,items:()=>store.snapshot().items});
   }finally{await client.close();await server.close();store.close();}
 }
+
+test('Update now builds a fresh catalog using current history and supplemental projects, then replays safely',async()=>{
+  const cloud='g-p-'+'e'.repeat(32);
+  const row={id:'codex:chat:sample',sourceId:'sample',kind:'chat',source:'codex',hostId:'local',title:'Local chat',
+    evidence:'local_index',outcome:'found',projectId:'linked',observedAt:new Date().toISOString()};
+  await fixture([],{
+    bothReaders:true,projects:[{projectKind:'chatgpt',projectId:cloud,label:'Cloud project'}],
+    observations:[row],localProjects:[{projectId:'linked',label:'Backing'},{projectId:'empty',label:'Empty project'}],
+    aliases:[{sourceId:'linked',hostId:'local',chatgptProjectId:cloud}],
+    list:({archived,cursor})=>archived?page([entry('archived')]):cursor?page([entry('older')]):page([entry('new',{projectId:cloud})],'second')
+  },async({store,items,update,pages})=>{
+    const result=await update();
+    assert.deepEqual(result.errors,[]);
+    assert.equal(result.sources.chatgptActiveHistory,2);
+    assert.equal(result.sources.limitedHistory,undefined);
+    assert.equal(pages.filter(p=>p.source==='chatgpt'&&!p.archived).length,2);
+    assert.equal(store.snapshot().lastImport,null);
+    assert.equal(items().length,5);
+    assert.ok(items().some(t=>t.title==='Empty project'));
+    assert.ok(items().every(t=>t.category==='Uncategorized'&&!t.focused));
+    assert.equal(items().find(i=>i.sourceId===cloud).projectAliases[0].sourceId,'linked');
+    assert.equal(items().find(i=>i.sourceId==='sample').projectId,'linked');
+    assert.equal((await update()).added,0);
+    assert.equal(items().length,5);
+  });
+});
 
 test('history follows every cursor on both lists and reconciles by ID, preserving organization',async()=>{
   const old=chat('old');
@@ -168,6 +196,8 @@ test('remote archives use host scope, identifier-only titles never create duplic
       const r=await update();
       assert.equal(r.complete,true);
       assert.equal(r.sources.unnamedRemoteSkipped,1);
+        assert.equal(r.sources.unnamedRemoteTotal,2);
+        assert.equal(r.sources.unnamedRemoteSaved,1);
       assert.deepEqual(pages.filter(t=>t.hostId==='durable').map(t=>t.archived),[false,true]);
       assert.equal(reads.length,0);
       assert.deepEqual(items().map(t=>t.title),['Known '+id]);

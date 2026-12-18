@@ -27,6 +27,31 @@ export function normalizeProjectPath(value) {
   return path.replace(/^\/?([a-z]):(?:\/(.*))?$/, (_, drive, rest) => `/mnt/${drive}${rest ? '/' + rest : ''}`);
 }
 
+// The unified desktop may list only cloud projects. Its local registry still
+// contains native projects and old g-p-* mirrors of ChatGPT projects. Only
+// the cloud list can establish those mirrors' current name and availability.
+export function supplementalProjects(state, projects) {
+  const registry = state?.['local-projects'];
+  if (!registry || typeof registry !== 'object' || Array.isArray(registry)) return [];
+  const known = new Set(projects.map(p => p.projectId));
+  const cloud = new Set(projects.filter(p => p.projectKind === 'chatgpt').map(p => p.projectId));
+  const extra = [];
+  for (const [projectId, entry] of Object.entries(registry)) {
+    if (!entry || entry.id !== projectId || known.has(projectId) || /^g-/i.test(projectId)
+        || !/^[a-z0-9][a-z0-9_-]{0,299}$/i.test(projectId)
+        || entry.archived || entry.deleted || entry.archivedAt || entry.deletedAt
+        || (entry.hostId && entry.hostId !== 'local')) continue;
+    const label = clean(entry.name);
+    if (!label || label.length > 1000 || label === projectId) continue;
+    // A backing for an absent cloud project could belong to a different
+    // account, or to an inaccessible project. Never turn it into a new one.
+    if (entry.chatGptBacking != null && !cloud.has(entry.chatGptBacking.projectId)) continue;
+    const rootPaths = Array.isArray(entry.rootPaths) ? entry.rootPaths.filter(p => clean(p)) : [];
+    extra.push({ projectId, projectKind: 'local', hostId: 'local', label, rootPaths });
+  }
+  return extra;
+}
+
 /** Undefined means membership is unverified; null means explicitly projectless. */
 export function resolveLocalProject(row, state, projects) {
   if (!state) return undefined;
@@ -189,11 +214,16 @@ export async function collectRecentSources({ projects = [], now = new Date(), co
   const coverage = { localIndex: 'unavailable', localMembership: 'unavailable', localProjectAliases: 'unavailable', chatgptCache: 'unavailable', chatgptWindowDays: 30,
     chatgptFreshness: 'source_updated_at is a conservative timestamp; cache has no per-row retrieval time',
     absenceIsDeletion: false, cloudWorkComplete: false };
-  let state, projectAliases = [];
+  let state, projectAliases = [], localProjects = [];
   try {
     const current = await readProjectState(codexHome);
     state = current.state;
     coverage.localStateFile = current.file;
+    const extra = supplementalProjects(state, projects);
+    projects = [...projects, ...extra];
+    // Roots stay inside the collector. The updater needs only identity and title.
+    localProjects = extra.map(({ projectId, label }) => ({ projectId, label }));
+    counts.localProjectsRecovered = localProjects.length;
     coverage.localMembership = 'explicit assignments, explicit projectless state, and exact unambiguous current roots';
     projectAliases = resolveProjectAliases(state, projects);
     counts.localProjectAliases = projectAliases.length;
@@ -261,5 +291,5 @@ export async function collectRecentSources({ projects = [], now = new Date(), co
     }
     coverage.chatgptCache = 'recent cached candidates; excludes missing candidates; not a complete account or archive inventory';
   } catch (error) { errors.push(errorFor('chatgpt_cache', error)); }
-  return { observations, projectAliases, coverage, errors, counts, exceptions };
+  return { observations, projectAliases, localProjects, coverage, errors, counts, exceptions };
 }
