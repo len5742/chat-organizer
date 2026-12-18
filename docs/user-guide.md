@@ -6,7 +6,7 @@ Find an **unarchived chat** by its title, group it in a category, and open it fr
 
 **Desktop app required.** This package runs in a compatible Windows Codex desktop installation. It currently cannot run as a plugin in ChatGPT on the web. See the [installation instructions](../README.md) and [first import guide](first-import.md) before using it for the first time.
 
-The numbered screenshots were supplied by the organizer's original user and show version 0.1.34. This guide describes public version 0.2.4. The personal categories, chat titles, dates, counts, and status messages in those screenshots are examples from that installation. The current search controls are narrower, Trash has a protected name and cannot be deleted, and **Empty trash** now follows Reload saved data. The existing blacked-out title is preserved. The project-removal confirmation example below was recreated from version 0.2.4 using fictional titles.
+The numbered screenshots were supplied by the organizer's original user and show version 0.1.34. This guide describes public version 0.2.8. The personal categories, chat titles, dates, counts, and status messages in those screenshots are examples from that installation. The current search controls are narrower, Trash has a protected name and cannot be deleted, and **Empty trash** now follows Reload saved data. The existing blacked-out title is preserved. The project-removal confirmation example below was recreated from version 0.2.4 using fictional titles.
 
 ## Screen overview
 
@@ -44,7 +44,7 @@ If a saved chat is missing from both lists, the assistant can check its ID indiv
 
 Your categories, their order and flame marks are preserved. A confirmed archive disappears from view. The organizer keeps the saved metadata. Updates run on request.
 
-For your initial history, start with a data export and the [first import process](first-import.md).
+On your first visit, click **Update now** to build the catalog from the desktop app. An export is optional. See [First setup](first-import.md) if you need older history.
 
 ## 3 Refresh activity
 
@@ -176,7 +176,7 @@ Moving a chat to a category, including Trash, changes its organizer assignment. 
 
 ## Uncategorized and return to top
 
-**Uncategorized** is protected from removal, but its position can be changed with Order categories. Every active chat imported from the initial export begins here. Newly discovered, otherwise unassigned items also begin here; current project membership can group chats under their projects.
+**Uncategorized** has a permanent place in the organizer. Use **Order categories** to move it. New items start here unless they already belong to an organized project. Expand a project to see the chats inside it.
 
 The count beside Uncategorized is the number of entries listed directly in that category. It does not count every chat nested inside a project displayed there.
 
@@ -207,11 +207,11 @@ Projects with failed, unconfirmed, or newly added chats stay in Trash for review
 
 ### Getting the initial history into the organizer
 
-Request a ChatGPT data export, download and extract it, then use the included importer to populate a **fresh** organizer catalog. Imported active chats start in Uncategorized. Records explicitly marked archived are skipped. See [First import](first-import.md) for the commands and supported export files.
+After installation, fully quit and reopen the desktop app. Ask the assistant to open **Chat Organizer**, then click **Update now**. Wait for the report and check **Uncategorized**. Active chats appear individually or under their projects.
 
-The original user encountered repeated sign-in prompts when requesting an export in the desktop app and succeeded using ChatGPT on the web. If that happens to you, try the web settings or the [OpenAI Privacy Portal](https://privacy.openai.com/). The [official export instructions](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data) describe both options.
+The desktop app supplies up to 50 chats per page. The organizer follows each available page and reads local project information. If a record has an identifier in place of a title, the organizer keeps any saved name and skips new unnamed records. Some are additional records for chats already shown.
 
-The desktop app supplies up to fifty chats per page. The organizer follows the pages available for each source. Older hosts that provide only a separate archive tool still use the recent sidebar, local records and cached metadata. Your initial export can include conversations that the app does not list.
+If your desktop provides only a partial history, a ChatGPT export can supply older chats. To use that option, import into an empty catalog **before your first update or edits**. See [First setup](first-import.md) for the optional steps. Existing users can continue with **Update now**.
 
 ### Desktop support and a possible web version
 

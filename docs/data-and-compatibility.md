@@ -18,9 +18,9 @@ Windows falls back to `~/AppData/Local` when `LOCALAPPDATA` is absent. The porta
 
 The catalog contains source IDs, chat and project titles, original links, category hierarchy and ordering, focus marks, timestamps, archive/missing states, and maintenance diagnostics. The GitHub distribution contains synthetic test fixtures, author-supplied guide screenshots, and a labeled confirmation example with fictional data. It contains no populated catalog. Source account data is created locally during use.
 
-## Export import
+## Optional export import
 
-The initial importer reads an extracted ChatGPT export from a local directory or conversation JSON file. It stores titles, stable IDs, links, and activity dates, assigning every imported chat to Uncategorized with no flame. It skips explicitly archived records and reports their count. Update now later establishes current project membership using the app's source metadata.
+**Update now** can create a catalog directly from desktop metadata. The optional importer requires a fresh catalog and reads an extracted ChatGPT export from a local directory or conversation JSON file. It stores titles, stable IDs, links, and activity dates, assigning every imported chat to Uncategorized with no flame. It skips explicitly archived records and reports their count. Update now later establishes current project membership using the app's source metadata.
 
 The export ZIP and JSON can contain full messages and other account data. Keep them in a private directory outside the repository. The catalog stores the selected metadata fields used by the organizer. The importer requires a fresh catalog, validates the complete supported input before importing, and reports archived exclusions, duplicate counts, and metadata warnings. See [First import](first-import.md).
 
@@ -37,7 +37,7 @@ Failed or uncertain member chats keep their project entry available for review. 
 Local source discovery reads these files below `CODEX_HOME`, or the current user's `~/.codex` directory when that variable is absent:
 
 - `state_5.sqlite` for interactive local chat metadata.
-- `.codex-global-state.sqlite` for project membership and links between local and ChatGPT projects. The organizer reads the global `local-projects`, `thread-project-assignments`, and `projectless-thread-ids` settings together from the `settings` table. On older installations where the SQLite settings file is absent, it reads `.codex-global-state.json`. A link requires an explicit `chatGptBacking.projectId` that matches an available ChatGPT project.
+- `.codex-global-state.sqlite` for project membership and links between local and ChatGPT projects. The organizer reads the global `local-projects`, `thread-project-assignments`, and `projectless-thread-ids` settings together from the `settings` table. On older installations where the SQLite settings file is absent, it reads `.codex-global-state.json`. When the host lists only cloud projects, the organizer also uses named local registry entries. It skips old cloud mirrors and backing entries for inaccessible cloud projects. It groups a local project with its cloud counterpart only when the desktop supplies a verified link. A link requires an explicit `chatGptBacking.projectId` that matches an available ChatGPT project.
 - `sqlite/codex.db` for recent cached ChatGPT metadata, with `sqlite/codex-dev.db` used only when the current cache file is absent. A current-cache read or schema failure is reported instead of falling back to stale data.
 
 These are app-managed implementation details that can change between host releases. Unknown schemas, ambiguous membership, multiple cache account partitions, and unreadable sources are reported as coverage exceptions. The source readers open SQLite metadata with read-only connections. Organizer updates write to the private organizer catalog through its service.
@@ -67,9 +67,11 @@ This is an architectural assessment, not a supported configuration. The package'
 
 ## Update coverage and deletion review
 
-Update now calls `list_threads` in history mode for ChatGPT and the local and known remote Codex hosts. It follows each cursor separately for active and archived chats. An incomplete listing, repeated cursor, mismatched source or conflicting status prevents individual checks for that source. The updater combines these listings with the sidebar and local index. A cached ChatGPT record alone cannot establish current availability. On an older host with `list_archived_threads`, the updater uses the previous discovery path with the sidebar, local index, 30-day cache and separate archive lists.
+Update now calls `list_threads` in history mode for ChatGPT and the local and known remote Codex hosts. It follows each cursor separately for active and archived chats. An incomplete listing, repeated cursor, mismatched source or conflicting status prevents individual checks for that source. The updater combines these listings with the sidebar and local index. A cached ChatGPT record alone cannot establish current availability. When both listing tools exist the organizer checks for paginated history first. On an older host with only `list_archived_threads` for archives, the updater uses the previous discovery path with the sidebar, local index, 30-day cache and separate archive lists.
 
 The report's **source checks** count can include repeated observations of one item and archived or hidden records. **Visible saved items** counts the entries available in the organizer after filtering and linked-identity handling.
+
+A remote record with an ID in place of a title can be another representation of a named chat. The report shows how many had no usable title, how many already had saved names and how many were skipped. These counts describe source records and can overlap with named conversations. The updater never merges chats by title or timing.
 
 An absent ID in a partial list does not establish deletion. Explicit archive evidence hides the corresponding entry. Conclusive missing-item responses can update its status. Ambiguous host failures remain unresolved. Three eligible unresolved checks, separated by at least six hours, can place a chat in Potentially deleted for the user to review. Rate limits, authentication failures, and access-denied responses follow separate handling.
 

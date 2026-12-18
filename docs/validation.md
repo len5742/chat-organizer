@@ -1,8 +1,10 @@
 # Validation
 
-This package is derived from a locally used organizer and is being prepared for public distribution. Validation should distinguish the portable package from source-account integration.
+The automated checks use isolated catalogs. Actual coverage also depends on the host, account and local metadata available on each computer.
 
 ## Local verification
+
+Version 0.2.8 passed 344 tests on Windows with Node.js 24.24.0. Tests include a first update from an empty catalog, a second update without duplicates, native project discovery with a cloud-only listing, linked projects, stale project mirrors and remote records without usable names.
 
 Version 0.2.7 passed 341 automated tests on Windows with Node.js 24.24.0. The new history tests cover active and archived pagination, protected categories and flame marks, local and remote host separation, ambiguous lookups, partial responses, rate limits, and the eight-check limit.
 
@@ -34,8 +36,8 @@ The UI can be tested against synthetic catalog data in a local MCP Apps host. Us
 
 ## Source-account integration
 
-A new user's initial export import and first real update still require verification in a compatible desktop account. Review the export import counts and any skipped-record reasons. Confirm that the installed plugin is available, its panel opens, and imported visible records appear in Uncategorized. Check that the hosting assistant has the required native chat tools. Run Update now and review its coverage, source errors, and imported titles.
+On a compatible desktop, open an empty organizer and click **Update now**. Confirm the visible counts, project assignments and any exceptions. Repeat the update and check that saved organization is preserved. Test the optional importer separately in a fresh catalog.
 
-Export formats, local metadata schemas, and host tool availability can vary by client release. Only Windows desktop source integration has been exercised during the organizer's development. The export importer covers supported readable records in the supplied export. Ongoing updates use recent and locally available metadata, so account coverage can remain partial.
+Export formats, local metadata schemas, and host tool availability can vary by client release. Only Windows desktop source integration has been exercised during the organizer's development. The export importer covers supported readable records in the supplied export. The desktop can return incomplete listings. Check the coverage report after the first update.
 
 Treat passing catalog, protocol, packaging, and synthetic UI tests as evidence for those layers. Record real-account onboarding separately when a fresh-account test has been completed.
