@@ -51,6 +51,40 @@ function writeGlobalSettings(home, rows) {
   } finally { db.close(); }
 }
 
+test('cloud-only listing recovers native projects, linked projects and exact roots without republishing old mirrors', async t => {
+  const cloud = 'g-p-' + '9'.repeat(32);
+  const codexHome = await fixture(t, {local:[
+    {id:'assigned'}, {id:'by-root',cwd:'D:/Example'}, {id:'backed'}, {id:'cloud-id'}, {id:'detached'}
+  ]});
+  const registry = {
+    'local-123':{id:'local-123',name:'Local example',rootPaths:['D:/Example']},
+    linked:{id:'linked',name:'Shared folder',chatGptBacking:{projectId:cloud}},
+    [cloud]:{id:cloud,name:'Stale mirror'},
+    hidden:{id:'hidden',name:'Inactive',archived:true},
+    foreign:{id:'foreign',name:'Missing cloud parent',chatGptBacking:{projectId:'g-p-'+'a'.repeat(32)}},
+    wrong:{id:'elsewhere',name:'Wrong ID'},
+    unnamed:{id:'unnamed',name:'   '}
+  };
+  const assignments = {assigned:{projectId:'local-123'},backed:{projectId:'linked'},'cloud-id':{projectId:cloud}};
+  writeGlobalSettings(codexHome, [
+    ['global','local-projects',JSON.stringify(registry)],
+    ['global','thread-project-assignments',JSON.stringify(assignments)],
+    ['global','projectless-thread-ids','["detached"]']
+  ]);
+  const options={codexHome,now,projects:[{projectId:cloud,projectKind:'chatgpt'}]};
+  const result=await collectRecentSources(options);
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.localProjects,[{projectId:'local-123',label:'Local example'},{projectId:'linked',label:'Shared folder'}]);
+  assert.deepEqual(result.projectAliases,[{sourceId:'linked',hostId:'local',chatgptProjectId:cloud}]);
+  assert.equal(result.counts.localMembershipUnknown,0);
+  assert.deepEqual(Object.fromEntries(result.observations.map(x=>[x.sourceId,x.projectId])),
+    {assigned:'local-123','by-root':'local-123',backed:'linked','cloud-id':cloud,detached:null});
+  assert.equal(options.projects.length,1);
+  const both=await collectRecentSources({...options,projects:[...options.projects,{projectId:'local-123',projectKind:'local',rootPaths:['D:/Other']}]});
+  assert.deepEqual(both.localProjects,[{projectId:'linked',label:'Shared folder'}]);
+  assert.equal(both.counts.localMembershipUnknown,1);
+});
+
 test('SQLite project links and membership override a stale JSON file in one read-only collection', async t => {
   const webId = 'g-p-' + '1'.repeat(32);
   const otherWebId = 'g-p-' + '2'.repeat(32);

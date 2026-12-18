@@ -179,7 +179,7 @@ test('manual workflow refuses an older public service before acquiring a mainten
     mcp__codex_app__list_archived_threads:async()=>{throw new Error('Must not read archives');},
     mcp__chat_organizer__get_connection_status:async()=>response({serverVersion:'0.2.5'}),
     mcp__chat_organizer__maintain_catalog:async()=>{acquired=true;throw new Error('Should not acquire');},
-  },{mode:'recent',recentOnly:true}),/0\.2\.7/);
+  },{mode:'recent',recentOnly:true}),/0\.2\.8/);
   assert.equal(acquired,false);
 });
 
