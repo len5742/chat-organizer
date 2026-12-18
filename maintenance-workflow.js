@@ -58,7 +58,7 @@
   if(options.recentOnly===true && typeof tools.mcp__chat_organizer__get_connection_status==='function') {
     const status=unpack(await tools.mcp__chat_organizer__get_connection_status({}));
     const version=String(status.serverVersion??'').split('.').map(Number);
-    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=7))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.7 before updating.');
+    if(!(version[0]>0||version[0]===0&&(version[1]>2||version[1]===2&&version[2]>=8))) throw new Error('Fully quit and reopen Codex to load Chat Organizer 0.2.8 before updating.');
   }
   const local = async (op,args={}) => {
     const serviceArgs=op==='collect'?{projects:args.projects.map(project=>{
@@ -110,7 +110,8 @@
   };
   // Older desktops supplied a dedicated archive reader. On current desktops
   // both lists are paged through history, separately for each source and host.
-  const legacyArchives=typeof tools.mcp__codex_app__list_archived_threads==='function';
+  let legacyArchives=typeof tools.mcp__codex_app__list_archived_threads==='function';
+  let initialPage;
   const scopeOf = item => item.source==='chatgpt' ? 'chatgpt' : 'codex:'+(item.hostId||'local');
   const keyOf = (source,id) => source+':chat:'+id;
   const sourceCounts={}, covered=new Set(), listed=new Set(), archiveIds=new Set();
@@ -122,7 +123,7 @@
     do {
       if(!legacyArchives&&Date.now()-started>(options.maxRunMs??10*60*1000))throw new Error('History listing exceeded the update time limit.');
       const args={...scope,limit:50,...(cursor?{cursor}:{})};
-      const page=unpack(legacyArchives
+      const page=initialPage && scope.source==='chatgpt' && !archived && !cursor ? initialPage : unpack(legacyArchives
         ? await tools.mcp__codex_app__list_archived_threads(args)
         : await tools.mcp__codex_app__list_threads({...args,mode:'history',archived}));
       // A recent/sidebar response must never be interpreted as an archive.
@@ -146,6 +147,20 @@
   };
   const readListings = async (projects,sidebar) => {
     const scopes=[{source:'chatgpt'},{source:'codex',hostId:'local'}];
+    // Some versions expose both tools. Prefer a real history response, even
+    // when a separate archive tool is still registered in the hosting chat.
+    if(legacyArchives && typeof tools.mcp__chat_organizer__get_inventory==='function') {
+      try {
+        const page=unpack(await tools.mcp__codex_app__list_threads({source:'chatgpt',mode:'history',archived:false,limit:50}));
+        if(page && Object.hasOwn(page,'nextCursor') && !page.sections && !page.pinnedThreads) {
+          initialPage=page;
+          legacyArchives=false;
+        }
+      } catch(error) {
+        if(!/unsupported|unrecognized|unexpected (?:key|argument)|invalid (?:input|arguments)|unknown (?:field|parameter)|only accepts/i.test(String(error)))throw error;
+      }
+    }
+    if(legacyArchives)sourceCounts.limitedHistory=1;
     if(!legacyArchives) {
       snapshot=unpack(await tools.mcp__chat_organizer__get_inventory({}));
       if(!Array.isArray(snapshot?.items))throw new Error('The saved inventory could not be read.');
@@ -231,10 +246,18 @@
   const labels=['projects','recent_sidebar'];
   fetched.forEach((r,i)=>{if(r.status==='rejected')stats.errors.push({source:labels[i],message:String(r.reason).slice(0,250)});});
   if(fetched[0].status!=='fulfilled'||fetched[1].status!=='fulfilled')return await finish({...stats,complete:false,elapsedSeconds:(Date.now()-started)/1000});
-  const projects=fetched[0].value.projects,sidebar=fetched[1].value;
-  if(!Array.isArray(projects)||!Array.isArray(sidebar.threads))throw new Error('Invalid current inventory.');
+  const sidebar=fetched[1].value;
+  if(!Array.isArray(fetched[0].value.projects)||!Array.isArray(sidebar.threads))throw new Error('Invalid current inventory.');
+  const projects=[...fetched[0].value.projects];
   await readListings(projects,sidebar);
   const collected=await local('collect',{projects});
+  const existingProjects=new Set(projects.map(p=>p.projectId));
+  for(const {projectId,label} of collected.localProjects??[]) {
+    if(existingProjects.has(projectId)||typeof projectId!=='string'||!projectId.trim()||/^g-/i.test(projectId)
+      ||typeof label!=='string'||!label.trim()||label.length>1000)continue;
+    projects.push({projectId,label,hostId:'local',projectKind:'local'});
+    existingProjects.add(projectId);
+  }
   stats.errors.push(...collected.errors);
   stats.exceptions.push(...(collected.exceptions??[]));
   const now=new Date().toISOString();
@@ -269,11 +292,13 @@
   const projectIds=new Set(projects.map(p=>p.projectId));
   const sidebarById=new Map(sidebarRows.map(t=>[keyOf(t.kind,t.id),t]));
   const historical=new Set();
+  const remoteWithoutTitle=new Set();
   for(const t of activeRows) {
     const id=keyOf(t.kind,t.id);
     if(indexed.has(id))continue; // keep the local index's explicit project assignment and title
     const title=sourceTitle(t);
     if(!title) {
+      if(t.kind==='codex' && t.hostId && t.hostId!=='local')remoteWithoutTitle.add(id);
       if(savedIds.has(id))continue;
       if(t.kind==='codex' && t.hostId!=='local'&&!sidebarById.has(id))unnamedRemoteSkipped++;
       else if(!sidebarById.has(id))stats.exceptions.push(namedException({id},'title_pending','Waiting for a usable title in history.'));
@@ -301,6 +326,7 @@
     if(!['chatgpt','codex'].includes(t.kind)||typeof t.title!=='string'||!t.title.trim())continue;
     const title = sourceTitle(t);
     if (!title && t.kind === 'codex' && t.hostId && t.hostId !== 'local') {
+      remoteWithoutTitle.add(id);
       if(!savedIds.has(id))unnamedRemoteSkipped++;
       continue;
     }
@@ -321,6 +347,11 @@
   for(const id of archiveIds)observations.push({id,observedAt:now,evidence:'archive_list',outcome:'archived'});
   // Archives are explicit and take precedence over older observations.
   for(let i=0;i<observations.length;i+=25)await apply(observations.slice(i,i+25));
+  if(remoteWithoutTitle.size) {
+    sourceCounts.unnamedRemoteTotal=remoteWithoutTitle.size;
+    sourceCounts.unnamedRemoteSaved=[...remoteWithoutTitle].filter(id=>savedIds.has(id)).length;
+    unnamedRemoteSkipped=[...remoteWithoutTitle].filter(id=>!savedIds.has(id)&&!observations.some(o=>o.id===id&&o.title)).length;
+  }
   stats.sources={...collected.counts,...sourceCounts,sidebarMembershipUnverified:unverifiedSidebarMemberships,unnamedRemoteSkipped};stats.projectCount=projects.length;stats.observations=observations.length;
   if(options.recentOnly===true && mode==='recent' && (options.verifyRecent??true) && !dryRun) {
     const batch=legacyArchives ? await local('verificationBatch',{observedIds:observations.filter(x=>x.outcome==='found'||x.outcome==='archived').map(x=>x.id),limit:8}) : await discrepancyBatch();
